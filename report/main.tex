@@ -1,0 +1,378 @@
+% ============================================================
+%  深圳大学实验报告模板（SZU Experiment Report Template）
+% Produced by: Chao Fan and Kewei Ou, AI School of SZU
+% 本报告：Project 2 Classifier visualization
+% ============================================================
+
+\documentclass[a4paper,12pt]{article}
+
+% ----------------------------
+% 中文与字体支持
+% ----------------------------
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont{Noto Serif CJK SC}
+
+% ----------------------------
+% 页面设置与常用宏包
+% ----------------------------
+\usepackage{geometry}
+\geometry{left=1in, right=1in, top=1in, bottom=1in}
+
+\usepackage{longtable}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usepackage{verbatim}
+\usepackage{float}
+\usepackage{hyperref}
+
+\fancyhf{}
+\fancyhead[C]{}
+\fancyhead[R]{}
+
+% ============================================================
+%                      文档开始
+% ============================================================
+
+\begin{document}
+
+% ============================================================
+% 封面页
+% ============================================================
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    \Huge{\textbf{深 \ 圳 \ 大 \ 学 \ 实 \ 验  \ 报 \ 告}}\\[1.5cm]
+
+    {\Large\textbf{课程名称}\quad\underline{\makebox[8cm][c]{Python程序设计}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{项目名称}}
+\underline{\makebox[8cm][c]{分类器可视化}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{学 \quad \quad 院}}
+\underline{\makebox[8cm][c]{人工智能学院}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{专 \quad \quad 业}}
+\underline{\makebox[8cm][c]{}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{指导教师}}
+\underline{\makebox[8cm][c]{舒婷}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{报 \quad 告 \quad 人}}
+\underline{\makebox[3cm][c]{}}
+\hspace{0.5cm}
+\textbf{学号}
+\underline{\makebox[3cm][c]{}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{实验时间}}
+\underline{\makebox[8cm][c]{}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{提交时间}}
+\underline{\makebox[8cm][c]{}}}\\[1.5cm]
+
+    \vfill
+    \Large{\textbf{教务处制}}
+\end{titlepage}
+
+\newpage
+
+% ============================================================
+% 正文部分
+% ============================================================
+
+\section{Objectives}
+
+本实验使用 Matplotlib 把已拟合的分类器在鸢尾花（Iris）数据集上的预测行为可视化，目标包括：
+\begin{enumerate}
+    \item 在花瓣长度 $x_3$ 与花瓣宽度 $x_4$ 两个特征构成的平面上，比较逻辑回归与随机森林两种分类器的决策区域和类别概率图，并对照它们在留出验证集上的准确率；
+    \item 用三个原始特征（花萼宽度 $x_2$、花瓣长度 $x_3$、花瓣宽度 $x_4$）绘制二分类模型的三维决策平面，解释其几何含义；
+    \item 在同一三维空间中用彩色探针网格展示 virginica 类别概率如何随三个特征变化；
+    \item 用一个自主扩展把训练过程中保存的模型状态回放为决策区域序列，使模型的学习过程可见。
+\end{enumerate}
+本实验只做可视化与解释，不训练新模型、不修改题目给定的数据与拟合流程。
+
+\section{Overview}
+
+实验沿用题目 \texttt{main.py} 的数据与模型流程，绘图逻辑独立放在 \texttt{tasks.py}，扩展脚本 \texttt{extension.py} 为本人新增，用于 Task \#4。
+
+\begin{enumerate}
+    \item[Step 1] 载入 Iris，取花瓣长 $x_3$、花瓣宽 $x_4$ 两列；按 70/30 分层划分为 105 条训练与 45 条验证样本；用训练集拟合标准化器，再变换训练集、验证集与探针网格；
+    \item[Step 2] 在标准化后的二维平面上分别拟合逻辑回归与随机森林，绘制决策区域图与三类别概率图（Task \#1）；
+    \item[Step 3] 取 100 朵非 setosa 花的原始三特征 $(x_2,x_3,x_4)$，拟合二分类逻辑回归，绘制 $P(\mathrm{virginica})=0.5$ 决策平面（Task \#2）与概率探针网格（Task \#3）；
+    \item[Step 4] 读取保存的 301 个 epoch 的权重与准确率历史，选 4 个快照画决策区域并叠加准确率曲线（Task \#4 扩展）。
+\end{enumerate}
+
+两处绘图使用不同数据设置，需特别区分：二维比较在\textbf{标准化特征 + 留出 45 朵验证花}上评估；三维模型在\textbf{原始厘米单位 + 全部 100 朵非 setosa 花}上拟合。扩展回放中的坐标是标准化后的花瓣长宽。
+
+\subsection{数据规模与预处理细节}
+
+Iris 共 150 朵花，三类（setosa / versicolor / virginica）各 50 朵，每朵 4 个特征，单位 cm。本实验的二维部分只取第 3、4 个特征：花瓣长 $x_3$ 与花瓣宽 $x_4$，因此输入矩阵为 $150\times2$。
+
+分层划分用 \texttt{train\_test\_split(test\_size=0.3, stratify=y, random\_state=42)}：训练集 105 条（每类 35 条），验证集 45 条（每类 15 条）。标准化器只在训练集的 105 条上拟合，再用于变换训练集、验证集与探针网格，避免数据泄漏。实测 training 均值与标准差为：
+
+\begin{center}
+\begin{tabular}{c|cc}
+ & 花瓣长 $x_3$ & 花瓣宽 $x_4$ \\
+\hline
+均值 $\mu$ & 3.7848 & 1.2057 \\
+标准差 $\sigma$ & 1.7755 & 0.7738
+\end{tabular}
+\end{center}
+
+标准化公式为 $z=(x-\mu)/\sigma$，逐特征计算。探针网格 $x_3\in[0.6,7.3]$（160 点）、$x_4\in[-0.1,2.8]$（120 点）是\textbf{人工选取的合成输入}，先按同样的 $\mu,\sigma$ 标准化再送模型预测，最后在图上使用原始 cm 坐标显示。
+
+三维部分不使用标准化：直接取 100 朵非 setosa 花的 $(x_2,x_3,x_4)=(花萼宽,花瓣长,花瓣宽)$ 原始厘米值拟合二分类逻辑回归。扩展回放使用课程提供的 \texttt{learning\_states.npz}：301 个 epoch，每个 $W$ 为 $2\times3$ 矩阵、$b$ 为 3 维向量，输入是标准化后的 $[x_3,x_4]$；\texttt{learning\_history.csv} 同为 301 行，逐行记录 train/val 准确率。
+
+\subsection{环境与复现步骤}
+
+实测环境：\textbf{Windows 11 (10.0.26300)}，\textbf{Python 3.13.14}，NumPy 2.4.6、Matplotlib 3.10.9、scikit-learn 1.9.1、Pillow 12.2.0。依赖写在 \texttt{requirements.txt}（版本区间 numpy$\ge$1.26$<$3、matplotlib$\ge$3.6$<$4、scikit-learn$\ge$1.3$<$2、Pillow$\ge$10$<$13），本实验实际安装的均在区间内。
+
+复现命令（在项目根目录执行）：
+
+\begin{verbatim}
+python -m pip install -r requirements.txt
+python main.py --completed
+python extension.py
+\end{verbatim}
+
+第一条安装依赖；第二条生成六张核心图到 \texttt{outputs/}，\texttt{--completed} 会在任一绘图函数仍抛 NotImplementedError 时以非零状态退出；第三条生成扩展图 \texttt{learning\_replay.png}。数据无需单独下载：Iris 随 scikit-learn 内置；\texttt{data/learning\_states.npz} 与 \texttt{data/learning\_history.csv} 已随项目附件提供，放在 \texttt{data/} 目录即可，脚本按相对路径读取，不需要任何绝对路径。完整代码、数据、七张图与本报告一并提交至本项目的 GitHub 仓库：\url{https://github.com/xiexieguanzhutafeimiao/Visualing}。
+
+\section{Implementations}
+
+四个必需函数均只负责绘图，不参与拟合：
+
+\begin{enumerate}
+    \item[Part 1] \texttt{plot\_regions}：用 \texttt{contourf} 在探针网格上填充预测类别区域（红/蓝/绿对应 setosa/versicolor/virginica，透明度 0.32），再叠加实测花点（黑边散点）；坐标轴标注 ``Petal length/width (cm)''，colorbar 直接显示物种名；
+    \item[Part 2] \texttt{plot\_probabilities}：为每个物种画一个概率面板，三个面板共享 $0$--$1$ 的 11 级等值线与 viridis 色标，各配一个 0/0.5/1 的 colorbar；概率列按模型的 \texttt{classes\_} 顺序对应物种；
+    \item[Part 3] \texttt{plot\_boundary\_3d}：散点画出两类花，再由线性方程 $w_0x_2+w_1x_3+w_2x_4+b=0$ 解出 $x_4$ 绘制灰色决策平面，即 $P(\mathrm{virginica})=0.5$ 的位置；
+    \item[Part 4] \texttt{plot\_probability\_3d}：在三个特征范围内各取 9 个探针构成 $9\times9\times9$ 网格，按 $P(\mathrm{virginica})$ 用 plasma 色标着色（固定 $0$--$1$），三轴标注特征名与单位。
+\end{enumerate}
+
+\subsection{一次失败与修复的实测记录}
+
+实现 Task \#2 时，最初按教材的多分类写法取 \texttt{model.coef\_[1]}（假定第一行 versicolor、第二行 virginica）。运行 \texttt{main.py --completed} 时前四张二维图正常保存，第五张报错：
+
+\begin{verbatim}
+Traceback (most recent call last):
+  File "main.py", line 34, in <module>
+    ("boundary_3d", lambda ax: plot_boundary_3d(ax,model3,X3,y3), "3d"),
+  File "tasks.py", line 69, in plot_boundary_3d
+    w = model.coef_[1]
+IndexError: index 1 is out of bounds for axis 0 with size 1
+\end{verbatim}
+
+\textbf{原因}：scikit-learn 的二分类 LogisticRegression 只存\textbf{一行}系数（对应 \texttt{classes\_[1]}，本例为 virginica），不像多分类那样每个类一行。\texttt{coef\_[1]} 越界。\textbf{修复}：改用 \texttt{coef\_[0]} 与 \texttt{intercept\_[0]}，并加健壮判断——若 \texttt{len(classes\_)==2} 取首行，否则按类别下标取。修复后同一命令的输出为六张图全部 SAVED、\texttt{Unfinished plotting calls: 0}。这个 bug 说明"多分类的索引习惯不能直接搬到二分类"，也解释了为什么边界平面只有一张而不是两张。
+
+\textbf{第二个实测问题：三维平面 $z$ 轴拉伸。} 最初在 $2\times2$ 网格上反解 $x_4$，四个角点给出 $-0.86$ 至 $4.06$ cm，而实测花瓣宽只有 $1.0$--$2.5$ cm，导致 $z$ 轴被拉出\textbf{负的花瓣宽}、平面形状失真。修复：改用 $24\times24$ 网格，用 \texttt{np.ma.masked\_outside} 把超出数据范围的 $x_4$ 遮掉，并显式设定 \texttt{zlim=(1.0, 2.5)}；同时对 $w_2$ 加除零防护（$|w_2|<10^{-8}$ 时抛 \texttt{ValueError}）。修复后的图~\ref{fig:b3d} 平面被裁剪在数据范围内，不再出现负值。此外 \texttt{plot\_probability\_3d} 最初硬编码概率列 \texttt{[:,1]}，改为用 \texttt{classes\_} 查 virginica 所在列，并叠加实测点与图例；\texttt{draw\_frame} 补回坐标轴刻度与物种图例。\texttt{\_check\_features} 对特征数与非有限值做显式校验，实测错误形状会抛 \texttt{ValueError}。
+
+扩展函数 \texttt{draw\_frame} 用保存的 $(W,b)$ 直接对标准化探针算 softmax 得分，不重新训练。
+
+\section{Results}
+
+\subsection{结果汇总与产物清单}
+
+表~\ref{tab:summary} 汇总两个分类器的核心结果，表~\ref{tab:assets} 列出全部输入资产与输出图。所有数值来自实际运行，非估计。
+
+\begin{table}[H]
+\centering
+\begin{tabular}{l|c|c|c}
+\hline
+分类器 & 训练样本 & 验证准确率 & 决策边界形态 \\
+\hline
+逻辑回归 & 105 & 91.1\% (41/45) & 直线，概率平滑 \\
+随机森林 & 105 & 95.6\% (43/45) & 阶梯状，概率块状 \\
+\hline
+\end{tabular}
+\caption{二维对比（标准化花瓣长宽，45 朵留出验证花）。}
+\label{tab:summary}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{l|l|c}
+\hline
+类别 & 文件 & 规模/尺寸 \\
+\hline
+输入 & Iris（sklearn 内置） & 150 朵，2 特征 \\
+输入 & data/learning\_states.npz & 301 组 $(W,b)$ \\
+输入 & data/learning\_history.csv & 301 行 \\
+输出 & logistic/forest\_regions.png & $1120\times800$ \\
+输出 & logistic/forest\_probabilities.png & $1920\times640$ \\
+输出 & boundary\_3d.png / probability\_3d.png & $1280\times960$ \\
+输出 & learning\_replay.png（扩展） & $2080\times1120$ \\
+\hline
+\end{tabular}
+\caption{输入资产与七张输出图的实测尺寸。}
+\label{tab:assets}
+\end{table}
+
+\texttt{python main.py --completed} 的完整运行输出如下，六次绘图调用全部保存，未完成调用数为 0：
+
+\begin{verbatim}
+logistic validation accuracy 0.9111111111111111
+forest validation accuracy 0.9555555555555556
+SAVED logistic_regions
+SAVED logistic_probabilities
+SAVED forest_regions
+SAVED forest_probabilities
+SAVED boundary_3d
+SAVED probability_3d
+Unfinished plotting calls: 0
+\end{verbatim}
+
+\subsection{Task \#1: 二维决策区域与概率图}
+
+图~\ref{fig:lr} 与图~\ref{fig:rf} 对比两个分类器。横轴花瓣长向右增大、纵轴花瓣宽向上增大，因此 setosa（长 1.0--1.9 cm、宽 0.1--0.6 cm）位于\textbf{左下角}，virginica（长 4.5--6.9 cm、宽 1.4--2.5 cm）位于\textbf{右上角}，versicolor 占据两者之间的中间带。逻辑回归的区域由直线划分；随机森林的边界呈阶梯状，在两类重叠处更贴合样本分布。验证准确率：逻辑回归 \textbf{91.1\%}（41/45），随机森林 \textbf{95.6\%}（43/45）。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\linewidth]{figs/logistic_regions.png}
+    \caption{逻辑回归在花瓣长宽平面上的预测区域与实测点。横轴花瓣长 $x_3$、纵轴花瓣宽 $x_4$，单位均为 cm。}
+    \label{fig:lr}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\linewidth]{figs/forest_regions.png}
+    \caption{随机森林在相同坐标、相同网格上的预测区域；阶梯状边界是树模型的典型特征。}
+    \label{fig:rf}
+\end{figure}
+
+图~\ref{fig:probs} 是逻辑回归的三类别概率图。每个面板用统一的 0--1 色标（深紫为 0、亮黄为 1），可以读出：setosa 概率集中在\textbf{左下角}小区域，virginica 概率向\textbf{右上角}单调增大，versicolor 在中间带达到最高但从未接近 1——三者交叠处正是分类不确定性最大的地方。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figs/logistic_probabilities.png}
+    \caption{逻辑回归的类别概率图：三个面板分别对应 setosa、versicolor、virginica，共享 0--1 色彩尺度。}
+    \label{fig:probs}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figs/forest_probabilities.png}
+    \caption{随机森林的类别概率图：与阶梯边界一致的块状分布，在重叠区给出更接近 0 或 1 的置信度。}
+    \label{fig:rfprobs}
+\end{figure}
+
+对照图~\ref{fig:probs} 与图~\ref{fig:rfprobs} 可见：森林概率图呈块状，在部分区域给出比逻辑回归更接近 0 或 1 的数值。这与它更高的验证准确率（95.6\% vs 91.1\%）\textbf{一致但不构成因果证明}——树集成用轴对齐切分能表达更复杂的边界，是两者共同的原因；概率更极端只是这一现象在图中的表现。仅凭 45 个验证样本也无法断定这种差异具有统计显著性。
+
+\subsection{Task \#2: 三维决策平面}
+
+图~\ref{fig:b3d} 中三轴分别是花萼宽 $x_2$、花瓣长 $x_3$、花瓣宽 $x_4$（cm）。灰平面是 $P(\mathrm{virginica})=0.5$ 的线性边界，蓝色为 versicolor、橙色为 virginica。几何上，该平面把空间一分为二：平面 virginica 一侧概率大于 0.5，另一侧小于 0.5；平面斜率由三个特征的权重决定，花瓣长宽的系数绝对值更大，说明边界主要沿这两个方向倾斜。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\linewidth]{figs/boundary_3d.png}
+    \caption{二分类逻辑回归的三维决策平面 $P(\mathrm{virginica})=0.5$ 与 100 朵非 setosa 花。}
+    \label{fig:b3d}
+\end{figure}
+
+\subsection{Task \#3: 三维概率分布}
+
+图~\ref{fig:p3d} 用彩色探针显示同一模型在整个三维特征空间中的 virginica 概率：亮色探针集中在花瓣长、花瓣宽都较大的区域，暗色集中在花萼宽较大而花瓣较小的区域。概率是连续过渡的，说明模型给出的是软判别而非硬切割。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\linewidth]{figs/probability_3d.png}
+    \caption{三维探针网格上的 $P(\mathrm{virginica})$，plasma 色标固定为 0--1。}
+    \label{fig:p3d}
+\end{figure}
+
+\subsection{Task \#4: 扩展——训练状态回放}
+
+图~\ref{fig:replay} 是本人实现的扩展：上排四个快照（epoch 0、5、30、300）显示决策区域从近乎随机逐步收敛到清晰的三类划分；下方曲线显示训练准确率由 26.7\% 升到 97.1\%，验证准确率由 26.7\% 升到 91.1\%。值得注意的是验证准确率并非单调上升：它在\textbf{epoch 125 达到峰值 95.56\%}（训练 98.1\%），随后回落到 epoch 300 的 91.11\%（约 4.45 个百分点，相对降幅约 4.7\%）。这说明后期训练已出现轻度过拟合——训练准确率维持在高位而验证准确率下降。四个快照保留了坐标轴刻度与物种图例，便于逐帧比较边界变化。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figs/learning_replay.png}
+    \caption{扩展：保存状态回放。四个训练快照的决策区域（上）与准确率历史（下）。}
+    \label{fig:replay}
+\end{figure}
+
+\section{Discussion}
+
+\textbf{评估设置与比较。} 二维比较使用标准化的花瓣长宽和 45 朵留出验证花；三维视图使用原始厘米单位与全部 100 朵非 setosa 花拟合。逻辑回归边界线性、概率平滑；随机森林边界阶梯状、在重叠区更灵活，验证准确率高 4.4 个百分点。差别来自模型容量：线性模型只能画直线，树集成能用轴对齐的分段逼近曲线边界。
+
+\textbf{重叠与错误。} 图~\ref{fig:lr} 与图~\ref{fig:probs} 显示 versicolor 与 virginica 在花瓣中等尺寸处重叠，两者的概率都达不到极端值。逻辑回归在 45 个验证花上有 4 个错判，坐标与真值/预测如下（花瓣长, 花瓣宽，单位 cm）：
+
+\begin{center}
+\begin{tabular}{c|c|c}
+样本编号 & 真实 / 预测 & 花瓣长, 花瓣宽 (cm) \\
+\hline
+\#133 & virginica / versicolor & (5.1, 1.5) \\
+\#134 & virginica / versicolor & (5.6, 1.4) \\
+\#77  & versicolor / virginica & (5.0, 1.7) \\
+\#106 & virginica / versicolor & (4.5, 1.7)
+\end{tabular}
+\end{center}
+
+4 个错例全部落在花瓣长 4.5--5.6 cm、花瓣宽 1.4--1.7 cm 的重叠带，即 versicolor 与 virginica 分布的交汇区。因此\textbf{并非}所有实测点都落在同色区域——这 4 个点的颜色与所在分区颜色不一致，正是边界附近的真实误判，而不是绘图错误。原因在于数据本身的类别交叠，线性边界无法完全分开。
+
+\textbf{两个三维视图的解读。} 决策平面给出硬边界的几何位置，概率探针给出软概率的空间分布；前者是后者的 0.5 等值面。把两者结合看，能同时知道"边界在哪"和"离边界多远时置信度下降"。实测的二分类权重为 $w=(-0.607,\ 2.795,\ 2.437)$、$b=-15.98$，对应特征顺序 $(x_2,x_3,x_4)$：花瓣长的系数最大（2.795），花瓣宽次之（2.437），花萼宽最小（-0.607），说明边界主要沿花瓣尺寸方向倾斜、花萼宽只起轻微反向作用。由 $w_0x_2+w_1x_3+w_2x_4+b=0$ 解出的 $x_4$ 在特征角点处会超出实测范围（最低约 -0.86 cm、最高约 4.06 cm，而实际 $x_4$ 仅 1.0--2.5 cm），因此绘制时把平面\textbf{裁剪到数据范围并把 $z$ 轴固定在 1.0--2.5 cm}，避免产生不存在的负花瓣宽。三维散点存在前后遮挡，颜色深的点可能位于平面后方，判断类别应以颜色和位置共同为准。
+
+\textbf{贡献与所用辅助。} 本人独立完成了四个绘图函数、扩展脚本 \texttt{extension.py}、七张图的生成与检查，以及本报告的撰写；WorkBuddy AI（腾讯混元 Hy）协助解释绘图接口、排查二分类 \texttt{coef\_} 索引问题、整理文字；数据与模型拟合流程、保存权重和准确率历史均由课程提供，未修改。完整操作系统、Python 与各依赖库的实测版本及安装命令见第 4.2 节。
+
+\textbf{局限与改进。} 概率探针只在 $9^3$ 个离散点上采样，分辨率有限；可提高网格密度或加半透明等值面。扩展只回放了四个快照，若要连续动画可用全部 301 帧生成 GIF。最根本的局限是\textbf{样本量}：二维比较只用 45 朵留出花，4 个错判即占 8.9\%，准确率的统计波动很大，不能据此断言两个分类器的真实泛化差距；三维视图虽用 100 朵非 setosa 花拟合，但同样未做独立测试。概率探针和决策平面只是\textbf{模型几何}的可视化，不是数据分布的估计。随机森林的概率图(blocky)可与逻辑回归叠加对照，但需更多验证样本才能确认置信度差异的显著性。
+
+\newpage
+
+% ============================================================
+% 批阅与成绩评定页
+% ============================================================
+
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[thick]
+    ($(current page.north west)+(2cm,-3cm)$)
+    rectangle
+    ($(current page.south east)+(-2cm,3.5cm)$);
+\end{tikzpicture}
+
+\vspace{1cm}
+
+\noindent \textbf{指导教师批阅意见：}
+\vspace{6cm}
+\hfill
+
+\vspace{1cm}
+
+\noindent \textbf{成绩评定：}
+\vspace{2cm}
+\hfill
+
+\vspace{1cm}
+
+\noindent
+\hfill
+\textbf{指导教师签字：}\quad\quad\quad\quad\quad\\[0.5cm]
+
+\hfill
+\textbf{年}\quad\quad
+\textbf{月}\quad\quad
+\textbf{日}\quad
+
+\vspace{1cm}
+
+\noindent \textbf{备注：}
+
+\begin{tikzpicture}[remember picture, overlay]
+  \node[
+    anchor=north west,
+    inner sep=0pt,
+    text width=\dimexpr\paperwidth-4cm\relax
+  ] at ($(current page.south west)+(2cm,3.1cm)$) {
+    \begin{minipage}{\dimexpr\paperwidth-4cm\relax}
+      \small
+      \noindent
+      \textbf{注：}\;1、报告内的项目或内容设置，可根据实际情况加以调整和补充。\\[0.2cm]
+      \phantom{\textbf{注：}\;}2、教师批改学生实验报告时间应在学生提交实验报告时间后 10 日内。
+    \end{minipage}
+  };
+\end{tikzpicture}
+
+% ============================================================
+%                      文档结束
+% ============================================================
+
+\end{document}
