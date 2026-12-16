@@ -85,3 +85,48 @@ Submit your implementation (upload a whole project to GitHub), the figures for T
 A strong report (<=8 pages) explains the axes, units and colors, states the evaluation setup, compares the classifiers, discusses an overlap or error, explains the 3D views and identifies the student's contribution. A synthetic probe is a chosen model input. The 3D model uses all 100 binary samples for fitting, while the 2D comparison evaluates the held-out 45 flowers.
 
 Assessment remains **code 30 + report 70**.
+
+---
+
+## Implementation notes (student additions)
+
+This section documents the completed implementation; everything above is the original assignment brief.
+
+### Project structure
+
+```
+project2-visualization-student/
+├── main.py                      supplied data/model pipeline; calls the four plotting functions
+├── tasks.py                     COMPLETED: plot_regions, plot_probabilities,
+│                                plot_boundary_3d, plot_probability_3d, draw_frame
+├── extension.py                 Task #4 extension: saved-state replay (added by student)
+├── requirements.txt             numpy, matplotlib, scikit-learn, Pillow
+├── data/
+│   ├── learning_states.npz      301 saved (W, b) states, W=(2,3), b=(3,)
+│   └── learning_history.csv     301 epochs of train/val accuracy
+├── outputs/                     seven generated PNG figures
+├── task-sources/                lecture PDFs for Tasks #1–#4
+└── report/                      SZU LaTeX report (main.tex + figs/)
+```
+
+### What was implemented
+
+- `tasks.py` holds the four required plotting functions plus the optional `draw_frame` hook. Every function validates inputs with `ValueError` (wrong feature count, non-finite values, a zero `x4` coefficient) instead of plotting misleading figures.
+- `plot_boundary_3d` solves the plane for `x4` on a 24×24 grid, clips it to the observed `x4` range (1.0–2.5 cm) and fixes `zlim`, so the Z axis is no longer stretched into negative petal widths.
+- `plot_probability_3d` reads the virginica column via `model.classes_` (no hard-coded index), overlays the observed flowers and adds a legend.
+- `draw_frame` keeps axes ticks and a species legend, and accepts the saved `W` of shape `(2, 3)` as `scores = grid @ W + b`.
+
+### Task #4 extension
+
+`extension.py` replays four saved classifier states (epochs 0, 5, 30, 300) as decision-region snapshots on one probe grid, with the accuracy history below. It answers: *how does the decision geometry form during training, and when does it converge?* Validation accuracy peaks near 95.56% at epoch 125 and settles at 91.11% by epoch 300 — the figure makes that mild overfitting visible. Output: `outputs/learning_replay.png`.
+
+### How to run
+
+```bash
+python -m pip install -r requirements.txt
+python main.py --completed     # six core figures in outputs/
+python extension.py            # learning_replay.png
+python main.py --interactive   # text/image retrieval-style interaction
+```
+
+Tested on Windows 11, Python 3.13.14, NumPy 2.4.6, Matplotlib 3.10.9, scikit-learn 1.9.1, Pillow 12.2.0.
